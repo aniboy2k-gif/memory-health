@@ -120,6 +120,32 @@ def interval_days():
     return min(45, max(1, v))
 
 
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+def schedule_mode():
+    """CLAUDE_MD_AUDIT_SCHEDULE=first-<weekday> (CSR #2713) -> that value; anything else -> None (interval mode)."""
+    v = os.environ.get("CLAUDE_MD_AUDIT_SCHEDULE", "")
+    return v if re.match(r"^first-(%s)$" % "|".join(WEEKDAYS), v) else None
+
+
+def schedule_anchor(t):
+    """local-midnight epoch of the latest first-<weekday> of a month that is <= t; None in interval mode."""
+    mode = schedule_mode()
+    if not mode:
+        return None
+    wd = WEEKDAYS.index(mode[6:])
+    d = datetime.datetime.fromtimestamp(t)
+    y, m = d.year, d.month
+    while True:  # at most two passes: this month, else last month
+        first = datetime.date(y, m, 1)
+        day = first + datetime.timedelta(days=(wd - first.weekday()) % 7)
+        e = time.mktime(day.timetuple())
+        if e <= t:
+            return e
+        y, m = (y, m - 1) if m > 1 else (y - 1, 12)
+
+
 def atomic_write(path, text):
     d = os.path.dirname(path)
     os.makedirs(d, exist_ok=True)
@@ -365,9 +391,11 @@ def due_parts(force=False, pending=0):
     if force:
         return list(PARTS)
     iv, t, out = interval_days(), now(), []
+    anchor = schedule_anchor(t)
     for p in PARTS:
         e = stamp_epoch(p)
-        if e is None or (t - e) / 86400 >= iv or (p == "C" and pending > 0):
+        stale = e is None or ((t - e) / 86400 >= iv if anchor is None else e < anchor)
+        if stale or (p == "C" and pending > 0):
             out.append(p)
     return out
 
@@ -610,12 +638,16 @@ def cmd_peek():
 
 def _peek_overdue(f, open_ids, t, iv):
     """-> (parts overdue > 7d past the interval, open items older than 30d), both in days."""
-    ages = []
+    anchor = schedule_anchor(t)
+    od = []
     for p in PARTS:
         e = stamp_epoch(p)
-        if e is not None:
-            ages.append((t - e) / 86400 - iv)
-    od = [int(a) + iv for a in ages if a > 7]
+        if e is None:
+            continue
+        # grace: 7 days past the due point (interval end, or the scheduled day)
+        due_at = e + iv * 86400 if anchor is None else (anchor if e < anchor else None)
+        if due_at is not None and (t - due_at) / 86400 > 7:
+            od.append(int((t - e) / 86400))
     # one parse of the earliest first_ts (ISO-8601 'Z' strings sort chronologically) — peek's 1 s budget
     first = min((f[i]["first_ts"] for i in open_ids if isinstance(f[i]["first_ts"], str)), default=None)
     age = t - (parse_iso(first) or t) if first else 0
@@ -635,7 +667,9 @@ def _peek_bits(unknown, open_ids, due, events, iv, ntask=0):
         bits.append("due %s" % ",".join(due))
     if events:
         bits.append("pending %d" % len(events))
-    if iv != 30:
+    if schedule_mode():
+        bits.append("schedule %s" % schedule_mode())
+    elif iv != 30:
         bits.append("interval %dd" % iv)
     return bits
 
@@ -786,6 +820,11 @@ def main(argv):
             return cmd_part_fail(a.get("part", ""), a.get("reason", ""))
         if cmd == "do-not-report":
             return cmd_do_not_report()
+        if cmd == "schedule-anchor":  # read-only; prints nothing in interval mode (used by the SessionStart hook)
+            a = schedule_anchor(now())
+            if a is not None:
+                print(int(a))
+            return 0
         return rs.dispatch(cmd, rest)
     except Refuse as exc:
         sys.stderr.write("REFUSED: %s\n" % exc)

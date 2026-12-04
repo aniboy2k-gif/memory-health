@@ -205,6 +205,10 @@ AUDIT_DAYS=$(days_since "$AUDIT_LAST"); UPDATE_DAYS=$(days_since "$UPDATE_LAST")
 | neither due | print "✅ monthly routine up to date (audit N days ago · update check M days ago)" and skip |
 | `--with-md` given | run both parts even if not due |
 
+**Calendar schedule (optional, CSR #2713)**: with `CLAUDE_MD_AUDIT_SCHEDULE=first-<mon|tue|wed|thu|fri|sat|sun>` due-ness is by calendar, not days —
+a part is due when its record is older than the latest "first <weekday> of a month, 00:00 local" (`routine_items.py schedule-anchor` prints it; hook, peek and `start` share it).
+An invalid value or no anchor falls back to the day interval above. Seven days past the due point → `ROUTINE OVERDUE`.
+
 ### Audit part — four steps (only the script decides the state)
 
 Audit scope (fixed list, made into absolute paths by `pre`): `~/.claude/CLAUDE.md` · `~/.claude/rules/*.md` (top level only) ·
