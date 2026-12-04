@@ -137,9 +137,32 @@ def scope_files(cfg):
     return out
 
 
+def is_linked_worktree(d):
+    """git linked worktree: `.git` is a file whose gitdir holds a `commondir` file (submodules have none)."""
+    g = os.path.join(d, ".git")
+    if not os.path.isfile(g):
+        return False
+    try:
+        with open(g, encoding="utf-8", errors="replace") as f:
+            first = f.readline().strip()
+    except OSError:
+        return False
+    if not first.startswith("gitdir:"):
+        return False
+    gd = first[len("gitdir:"):].strip()
+    if not os.path.isabs(gd):
+        gd = os.path.join(d, gd)
+    return os.path.isfile(os.path.join(gd, "commondir"))
+
+
 def discover(cfg):
-    """roots with CLAUDE.md or .claude/ (depth <= 2) that are neither listed nor worktree copies."""
+    """roots with CLAUDE.md or .claude/ (depth <= 2) that are neither listed nor copies (worktree name,
+    linked git worktree, or a registered `copy_roots` entry)."""
     listed = {os.path.realpath(os.path.expanduser(r)) for r in cfg.get("project_roots") or []}
+    copies = {os.path.realpath(os.path.expanduser(r)) for r in cfg.get("copy_roots") or []}
+
+    def is_copy(d, n):
+        return is_worktree_copy(n) or is_linked_worktree(d) or os.path.realpath(d) in copies
     found, missing = [], [r for r in cfg.get("project_roots") or [] if not os.path.isdir(os.path.expanduser(r))]
     for top in cfg.get("discover_dirs") or []:
         top = os.path.expanduser(top)
@@ -148,11 +171,11 @@ def discover(cfg):
         for d in lvl1:
             n1 = os.path.basename(d)
             # never descend into a worktree copy: its children duplicate a listed root
-            if os.path.isdir(d) and not n1.startswith(".") and not is_worktree_copy(n1) and n1 not in SKIP_DIRS:
+            if os.path.isdir(d) and not n1.startswith(".") and not is_copy(d, n1) and n1 not in SKIP_DIRS:
                 lvl2.extend(os.path.join(d, n) for n in sorted(os.listdir(d)) if not n.startswith("."))
         for d in lvl1 + lvl2:
             n = os.path.basename(d)
-            if not os.path.isdir(d) or n.startswith(".") or is_worktree_copy(n) or n in SKIP_DIRS:
+            if not os.path.isdir(d) or n.startswith(".") or is_copy(d, n) or n in SKIP_DIRS:
                 continue
             if (os.path.isfile(os.path.join(d, "CLAUDE.md")) or os.path.isdir(os.path.join(d, ".claude"))) \
                     and os.path.realpath(d) not in listed:

@@ -42,7 +42,9 @@ class Base(unittest.TestCase):
 
     # ── fixtures ──
     def env(self, sid="S1", **extra):
-        e = {k: v for k, v in os.environ.items() if not k.startswith(("MH_", "DISABLE_", "CLAUDE_CODE_DISABLE"))}
+        # CLAUDE_MD_AUDIT_*: a machine that sets the schedule (CSR #2713) must not change interval-mode tests
+        e = {k: v for k, v in os.environ.items()
+             if not k.startswith(("MH_", "DISABLE_", "CLAUDE_CODE_DISABLE", "CLAUDE_MD_AUDIT_"))}
         e.update({"MH_HOME": self.home, "MH_LOCAL_DIR": self.local, "MH_STATE_DIR": self.state,
                   "MH_AUDIT_JSONL": os.path.join(self.state, "audit.jsonl"), "MH_NOW_EPOCH": str(self.now),
                   "MH_TODAY": time.strftime("%Y-%m-%d", time.gmtime(self.now)), "CLAUDE_CODE_SESSION_ID": sid,

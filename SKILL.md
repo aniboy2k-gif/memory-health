@@ -41,7 +41,7 @@ Optimizer (MEMORY.md 줄 수 최적화), Scanner (memory/*.md 파일 크기 분�
 > **상태 (P7 disposition, CSR #962, 2026-05-29)**: v2 명령은 본 SKILL.md 절차 **해석 기반으로 동작 중** — 별도 dispatcher 스크립트는 불필요하며 추가 구현 예정 없음.
 > - `catalog`·`rules`는 전용 스크립트(`scripts/catalog.sh`·`scripts/check-rules.sh`)로 실행
 > - `check`·`fix`·`scan`은 본 SKILL.md 절차로 수행 (Claude 해석)
-> - v1 명령은 deprecated alias로 계속 동작 (2026-12-31까지)
+> - v1 명령은 deprecated alias로 계속 동작 (제거 일정은 CHANGELOG.md)
 
 ```
 /memory-health check         → 진단 (hook-safe — 기억 파일 변경 ❌ · 상태 기록 파일·git fetch 는 있음) [먼저 Read: reference/optimizer.md 1~3단계]
@@ -60,7 +60,7 @@ Optimizer (MEMORY.md 줄 수 최적화), Scanner (memory/*.md 파일 크기 분�
 - **fix / scan / rules** = 명시적 mutating 또는 read-only — 분리된 surface
 - 기본 명령 = `check` (안전 측 default)
 
-### v1 명령 (deprecated alias — 2026-12-31 까지)
+### v1 명령 (deprecated alias)
 
 ```
 /memory-health               → 진단 (= v2 check) [먼저 Read: reference/optimizer.md 1~3단계]
@@ -85,7 +85,7 @@ Optimizer (MEMORY.md 줄 수 최적화), Scanner (memory/*.md 파일 크기 분�
 /memory-health --fix   → dry-run 결과 출력 → 승인 게이트 → 실행 [먼저 Read: reference/optimizer.md]
 /memory-health --scan  → 스캔 결과 출력   → 승인 게이트 → 실행 [먼저 Read: reference/scanner.md]
 /memory-health --rules → Rules Checker 실행 (파일 변경 없음, 게이트 없음) [먼저 Read: reference/rules-checker.md]
-/memory-health --with-md → 월간 루틴 두 부분 강제 실행 (주기 미경과도 실행) [먼저 Read: reference/with-md-catalog.md · Phase A 는 reference/optimizer.md]
+/memory-health --with-md → Phase A(메모리 건강 dry-run) → Phase B(월간 루틴 강제 실행, 주기 미경과도) → Phase C(세션 학습 처리) [먼저 Read: reference/with-md-catalog.md · Phase A 는 reference/optimizer.md]
 ```
 
 ### 절차 파일 (reference/) — 실행 전에 통째로 Read
@@ -371,7 +371,7 @@ $RI status --check-refs --run <RUN_ID>   # 처분이 끝날 때까지 반복
 - **완료 판정**: `status --check-refs --run <최신 run_id>` 종료 코드가 **0 일 때만** 끝 — 1 열린 항목 · 2 원장 불명/기한 지난 미룸/참조 미확인/기한 부분 PASS 없음 · 4 막힘을 후속 작업에 넘김(완료 아님). 보고는 그 STATUS 줄로 끝낸다.
 - **다음 판 관찰**: 판별 관찰 항목을 따로 만들지 않는다 — 채널 점검이 상시(매 세션 peek + 매달 받아들이기)다.
 - **공개 저장소 경계**: memory-health·skill-advisor 에 push/PR 하기 전 `$RI boundary-check --repo <저장소> [--body <PR 본문 파일>]` — gitleaks + 차단 목록(`scan-channels` 가 매번 다시 만드는 `boundary-deny.txt`) + 프로젝트 루트 이름 단어 검사. 목록이 없거나 비었거나, gitleaks 오류, 기준 커밋을 못 정하면 막는다.
-- `channels.json` 키: `channels[]`(`id`·`type`=`log_lines`|`stamp_age`·`path`·`events[{re,kind,sev,observe,plugin}]`·`ignore[]`·`stale_path`·`max_age_h`) · `required_ids[]` · `project_roots[]` · `discover_dirs[]` · `board_post_url`(`{n}` 자리에 글 번호) · `gitleaks_cmd`(선택).
+- `channels.json` 키: `channels[]`(`id`·`type`=`log_lines`|`stamp_age`·`path`·`events[{re,kind,sev,observe,plugin}]`·`ignore[]`·`stale_path`·`max_age_h`) · `required_ids[]` · `project_roots[]` · `discover_dirs[]` · `copy_roots[]`(미등록 루트로 보고하지 않을 백업 사본 — git 연결 작업 트리는 자동 제외) · `board_post_url`(`{n}` 자리에 글 번호) · `gitleaks_cmd`(선택).
 
 ### 보장 범위 (Covers — Round-8 원문)
 
