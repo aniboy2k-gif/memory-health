@@ -297,6 +297,35 @@ class TestShards(Base):
         self.plan()
         self.assertEqual(len(self.items("unknown")), 1)
 
+    def git(self, *a):
+        subprocess.check_call(["git", "-c", "user.email=t@t", "-c", "user.name=t", *a],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def unknown_roots(self):
+        return sorted(os.path.basename(i["summary"].split(" ", 3)[3]) for i in self.items("unknown"))
+
+    def test_copies_by_git_metadata(self):  # CSR #2713 A7
+        ws = os.path.join(self.t, "ws")
+        main = os.path.join(ws, "main")
+        self.write(os.path.join(main, "CLAUDE.md"), "x")
+        self.git("init", "-q", main)
+        self.git("-C", main, "add", "CLAUDE.md")
+        self.git("-C", main, "commit", "-qm", "base")
+        self.git("-C", main, "remote", "add", "origin", "https://example.invalid/r.git")
+        self.git("-C", main, "worktree", "add", "-q", os.path.join(ws, "linked"))          # linked worktree: skipped
+        self.git("-C", main, "worktree", "add", "-q", os.path.join(ws, "outer", "inner"))  # linked, at depth 2: skipped
+        sub = os.path.join(ws, "subm")                       # submodule-style gitfile (no commondir): reported
+        self.write(os.path.join(sub, "CLAUDE.md"), "x")
+        os.makedirs(os.path.join(self.t, "modgit"))
+        self.write(os.path.join(sub, ".git"), "gitdir: %s\n" % os.path.join(self.t, "modgit"))
+        self.git("clone", "-q", main, os.path.join(ws, "clone"))  # independent clone: reported (no origin heuristic)
+        self.git("-C", os.path.join(ws, "clone"), "remote", "set-url", "origin", "https://example.invalid/r.git")
+        self.git("clone", "-q", main, os.path.join(ws, "backup"))  # registered copy root: skipped
+        self.config(project_roots=[main], discover_dirs=[ws], copy_roots=[os.path.join(ws, "backup")])
+        self.start()
+        self.plan()
+        self.assertEqual(self.unknown_roots(), ["clone", "subm"])
+
 
 # ── public-repo boundary ────────────────────────────────────────────────────
 class TestBoundary(Base):
