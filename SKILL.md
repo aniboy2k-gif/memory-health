@@ -205,6 +205,10 @@ AUDIT_DAYS=$(days_since "$AUDIT_LAST"); UPDATE_DAYS=$(days_since "$UPDATE_LAST")
 | 둘 다 미경과 | "✅ 월간 루틴 최신 (감사 N일 전 · 업데이트 점검 M일 전)" 출력 후 skip |
 | `--with-md` 플래그 명시 | 주기 미경과여도 두 부분 강제 실행 |
 
+**달력 주기(선택, CSR #2713)**: `CLAUDE_MD_AUDIT_SCHEDULE=first-<mon|tue|wed|thu|fri|sat|sun>` 이면 일수 대신 달력으로 판정한다 —
+기록이 가장 최근 「그 달 첫째 <요일> 0시(로컬)」보다 이전이면 기한(`routine_items.py schedule-anchor` 가 그 시각을 낸다 · 훅·peek·`start` 가 같은 값을 쓴다).
+값이 틀리거나 시각을 못 구하면 위 일수 주기로 돌아간다. 기한 뒤 7일이 지나면 `ROUTINE OVERDUE`.
+
 ### 감사 부분 — 4단계 (상태는 스크립트만 정한다)
 
 감사 범위(고정 목록, `pre` 가 절대경로로 만든다): `~/.claude/CLAUDE.md` · `~/.claude/rules/*.md`(최상위만) ·

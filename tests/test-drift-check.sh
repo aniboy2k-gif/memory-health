@@ -188,5 +188,17 @@ part_case "failed empty, fresh" 1  1      '{"ts":"x","failed":[]}'   0 0 0
 echo "$OUT" | grep -q . && no "fresh markers + empty failed -> should be silent [$OUT]" || ok "fresh markers + empty failed -> silent"
 part_case "audit absent + failed 2" absent 1 '{"failed":["a","b"]}'  1 0 2
 
+# ── CSR #2713: CLAUDE_MD_AUDIT_SCHEDULE=first-thu — due = last run before the latest first Thursday 00:00 ──
+rm -f "$FJ"
+sched(){ ( export MH_NOW_EPOCH=1796385600 TZ=UTC CLAUDE_MD_AUDIT_SCHEDULE=first-thu MH_PYTHON="${1:-/usr/bin/python3}"; hook; printf '%s\n' "$OUT" | grep '^\[memory-health\] ' > "$WORK/sched-out" ); OUT="$(cat "$WORK/sched-out")"; }   # MH_PYTHON also runs the peek segment — keep only the audit-notice line
+# now 2026-12-04 12:00Z; December's first Thursday = 2026-12-03 (1796256000)
+echo 1796169600 > "$MH_AUDIT_LAST"; echo 1796169600 > "$UPD"; sched   # 2026-12-02: 2 days old, before the anchor
+echo "$OUT" | grep -q "prompt-audit.*2일 경과 (주기 first-thu)" && ok "schedule: audit 2d before anchor -> due" || no "schedule audit due missing [$OUT]"
+echo "$OUT" | grep -q "스킬 업데이트 점검 기한 경과 (2일, 주기 first-thu)" && ok "schedule: update 2d before anchor -> due" || no "schedule update due missing [$OUT]"
+echo 1796259600 > "$MH_AUDIT_LAST"; echo 1796259600 > "$UPD"; sched   # 2026-12-03 01:00: after the anchor
+echo "$OUT" | grep -q . && no "schedule: run after anchor should be silent [$OUT]" || ok "schedule: run after anchor -> silent"
+echo 1796169600 > "$MH_AUDIT_LAST"; echo 1796169600 > "$UPD"; sched /usr/bin/false   # anchor unavailable -> interval mode
+echo "$OUT" | grep -q . && no "schedule: no anchor should fall back to 30d interval [$OUT]" || ok "schedule: no anchor -> interval fallback"
+
 echo "== result: PASS=$PASS FAIL=$FAIL =="
 [ $FAIL -eq 0 ]

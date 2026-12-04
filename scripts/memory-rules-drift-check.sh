@@ -157,6 +157,13 @@ mrdc_audit_notice() {
   [[ $iv =~ $re_iv ]] || iv=30
   [[ $now =~ $re_epoch ]] || now="$(date +%s 2>/dev/null)"
   [[ $now =~ $re_epoch ]] || return 0
+  # CSR #2713: CLAUDE_MD_AUDIT_SCHEDULE=first-<weekday> — due = marker older than the latest such day 00:00.
+  # One implementation (routine_items.py); no anchor (unset/invalid/python failure) = interval mode.
+  local sched="${CLAUDE_MD_AUDIT_SCHEDULE:-}" anchor=""
+  if [ -n "$sched" ]; then
+    anchor="$("${MH_PYTHON:-/usr/bin/python3}" "$HERE/routine_items.py" schedule-anchor 2>/dev/null)"
+    [[ $anchor =~ $re_epoch ]] || anchor=""
+  fi
 
   # audit part
   seg=""
@@ -168,7 +175,9 @@ mrdc_audit_notice() {
     seg="CLAUDE.md·규칙 감사 기록 시각이 현재보다 미래 (${file}) — 시스템 시계 또는 기록 확인"
   else
     days=$(( (now - last) / 86400 ))
-    if [ "$days" -ge "$iv" ]; then seg="${audit_name} ${days}일 경과 (주기 ${iv}일)"; due=1; fi
+    if [ -n "$anchor" ]; then
+      if [ "$last" -lt "$anchor" ]; then seg="${audit_name} ${days}일 경과 (주기 ${sched})"; due=1; fi
+    elif [ "$days" -ge "$iv" ]; then seg="${audit_name} ${days}일 경과 (주기 ${iv}일)"; due=1; fi
   fi
   [ -n "$seg" ] && parts="$seg"
 
@@ -180,7 +189,11 @@ mrdc_audit_notice() {
     seg="스킬 업데이트 점검 기한 경과 (기록을 읽을 수 없음: ${ufile})"
   else
     days=$(( (now - last) / 86400 ))
-    [ "$days" -ge "$iv" ] && seg="스킬 업데이트 점검 기한 경과 (${days}일, 주기 ${iv}일)"
+    if [ -n "$anchor" ]; then
+      [ "$last" -lt "$anchor" ] && seg="스킬 업데이트 점검 기한 경과 (${days}일, 주기 ${sched})"
+    else
+      [ "$days" -ge "$iv" ] && seg="스킬 업데이트 점검 기한 경과 (${days}일, 주기 ${iv}일)"
+    fi
   fi
   if [ -n "$seg" ]; then due=1; parts="${parts:+$parts + }$seg"; fi
 

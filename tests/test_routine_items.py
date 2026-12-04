@@ -2,6 +2,7 @@
 """Tests for routine_items.py / routine_sources.py / the peek hook segment / peek-watchdog.sh
 (CSR #2491 design V2, V3 and V3 additions (a)-(q)). Synthetic fixtures only.
 Run: /usr/bin/python3 -m unittest tests/test_routine_items.py   (hook runtime: 3.9, /bin/bash 3.2)"""
+import calendar
 import json
 import os
 import shutil
@@ -629,6 +630,56 @@ class TestStatusRuns(Base):
     def test_interval_clamped(self):  # X10 M1
         self.logline("HOLD")
         self.assertIn("interval 45d", self.ok("peek", CLAUDE_MD_AUDIT_INTERVAL=100).stdout)
+
+
+# ── CLAUDE_MD_AUDIT_SCHEDULE=first-<weekday> (CSR #2713) ────────────────────
+def utc(y, m, d, h=0):
+    return calendar.timegm((y, m, d, h, 0, 0))
+
+
+class TestSchedule(Base):
+    SCHED = {"CLAUDE_MD_AUDIT_SCHEDULE": "first-thu", "TZ": "UTC"}
+
+    def at(self, now, stamp):
+        self.now = now
+        self.fresh_stamps((now - stamp) / DAY)
+
+    def peek(self, **extra):
+        return self.ok("peek", **dict(self.SCHED, **extra)).stdout
+
+    def test_anchor_is_first_thursday_midnight(self):  # 2026-12-03 is December's first Thursday
+        p = self.ok("schedule-anchor", **dict(self.SCHED, MH_NOW_EPOCH=utc(2026, 12, 4, 12)))
+        self.assertEqual(p.stdout.strip(), str(utc(2026, 12, 3)))
+
+    def test_anchor_before_this_months_falls_back_to_last_month(self):  # 2026-11-05 = November's
+        p = self.ok("schedule-anchor", **dict(self.SCHED, MH_NOW_EPOCH=utc(2026, 12, 2, 23)))
+        self.assertEqual(p.stdout.strip(), str(utc(2026, 11, 5)))
+
+    def test_anchor_empty_without_schedule(self):
+        self.assertEqual(self.ok("schedule-anchor").stdout, "")
+
+    def test_run_before_anchor_is_due_although_only_2_days_old(self):
+        self.at(utc(2026, 12, 4, 12), utc(2026, 12, 2))
+        self.assertIn("due A,B,C,D,E,F,G", self.peek())
+
+    def test_run_after_anchor_is_not_due(self):
+        self.at(utc(2026, 12, 31), utc(2026, 12, 3, 1))
+        self.assertEqual(self.peek(), "")  # 28 days old, still the same scheduled month
+
+    def test_label_and_overdue_week_after_anchor(self):
+        self.at(utc(2026, 12, 11, 12), utc(2026, 11, 6))
+        out = self.peek()
+        self.assertIn("schedule first-thu", out)
+        self.assertIn("ROUTINE OVERDUE 35d", out)  # days since the last run, as in interval mode
+        self.assertNotIn("interval", out)
+
+    def test_not_overdue_within_a_week(self):
+        self.at(utc(2026, 12, 9), utc(2026, 11, 6))
+        self.assertNotIn("OVERDUE", self.peek())
+
+    def test_bad_value_falls_back_to_interval(self):
+        self.at(utc(2026, 12, 4, 12), utc(2026, 12, 2))
+        self.assertEqual(self.peek(CLAUDE_MD_AUDIT_SCHEDULE="every-thu"), "")
 
 
 # ── P-B / P-D / P-F ─────────────────────────────────────────────────────────
