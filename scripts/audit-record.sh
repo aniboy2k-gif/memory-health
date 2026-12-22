@@ -288,6 +288,8 @@ $refs"
   chmod 600 "$run/definition.sha256" "$run/procedure.sha256"
   echo "STATE=READY"
   echo "RUN_DIR=$run"
+  # CSR #2838: skills/claude-api is only this audit's five-file copy (not a skill); the bundled skill can be newer.
+  echo "COMPARE_FIRST=call /claude-api once, take its \"Base directory\", then for each file in $(dirname "$PROCEDURE") run: cmp <file> <Base directory>/shared/<name>. If any differs, refresh the five files from the bundled folder (claude-forge worktree + PR) before auditing. Links in them to other files do not resolve on purpose."
   echo "MANIFEST=$run/manifest.txt"
   exit 0
 }

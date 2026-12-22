@@ -77,6 +77,7 @@ echo "-- pre --"
 
 run_pre
 [ "$(state_of "$OUT")" = "READY" ] && [ "$RC" -eq 0 ] && ok "clean fake home -> READY" || no "expected READY [$OUT]"
+echo "$OUT" | grep -q "^COMPARE_FIRST=.*/claude-api.*cmp" && ok "READY tells the operator to compare the procedure copy first (CSR #2838)" || no "COMPARE_FIRST missing [$OUT]"
 [ -n "$RUN" ] && [ -d "$RUN" ] && ok "RUN_DIR created" || no "RUN_DIR missing [$OUT]"
 perm="$(ls -ld "$RUN" | cut -c1-10)"
 [ "$perm" = "drwx------" ] && ok "run dir mode 700" || no "run dir mode $perm"
