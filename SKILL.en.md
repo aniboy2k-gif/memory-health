@@ -169,6 +169,10 @@ bash ~/.claude/skills/memory-health/scripts/check-skill-update.sh
 > - The procedure file `~/.claude/skills/claude-api/shared/prompt-audit.md` and the auditor definition
 >   `~/.claude/agents/memory-health-prompt-auditor-ro.md` must exist (otherwise `pre` returns ENGINE_UNAVAILABLE / AUDITOR_MISCONFIGURED).
 > - The bundled claude-api skill must not be turned off (`skillOverrides` / `disableBundledSkills`).
+> - `~/.claude/skills/claude-api/` is not a skill but this audit's copy (CSR #2838). Only the five files in `shared/` are kept on purpose, so their links to other files do not resolve.
+>   When the audit is due, before `pre`, call `/claude-api` once to get the bundled folder (its "Base directory" line) and compare:
+>   `for f in ~/.claude/skills/claude-api/shared/*.md; do cmp "$f" "<bundled folder>/shared/${f##*/}"; done`
+>   If they differ, refresh the five files from the bundled folder in a claude-forge worktree and merge before auditing.
 > - Claude Code v2.1.283+ (per the official docs, checked in CSR #2450 on 2026-10-28) is needed only for the user-typed `/doctor prompt-audit` form.
 > - Run it in a session started without `--add-dir` / `/add-dir` / `--agents` (not visible on disk, so `pre` cannot see them — RF).
 
