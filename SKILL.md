@@ -171,6 +171,10 @@ bash ~/.claude/skills/memory-health/scripts/check-skill-update.sh
 > - 절차 파일 `~/.claude/skills/claude-api/shared/prompt-audit.md` 와 감사 에이전트 정의
 >   `~/.claude/agents/memory-health-prompt-auditor-ro.md` 가 있어야 한다(없으면 `pre` 가 ENGINE_UNAVAILABLE·AUDITOR_MISCONFIGURED).
 > - 내장 claude-api 스킬을 끄지 않아야 한다(`skillOverrides`·`disableBundledSkills`).
+> - `~/.claude/skills/claude-api/` 는 스킬이 아니라 이 감사용 사본이다(CSR #2838). `shared/` 의 다섯 파일만 일부러 남겼으므로 그 안의 다른 파일 링크는 열리지 않는다.
+>   감사가 기한일 때 `pre` 전에 `/claude-api` 를 한 번 불러 내장판 폴더(「Base directory」 줄)를 얻고 대조한다:
+>   `for f in ~/.claude/skills/claude-api/shared/*.md; do cmp "$f" "<내장판 폴더>/shared/${f##*/}"; done`
+>   다르면 claude-forge 작업 사본에서 내장판으로 다섯 파일을 갱신해 병합한 뒤 감사한다.
 > - Claude Code v2.1.283+(공식 문서 기준, CSR #2450 에서 2026-10-28 확인) 는 사용자가 직접 치는 `/doctor prompt-audit` 형식에만 필요하다.
 > - 세션을 `--add-dir`·`/add-dir`·`--agents` 없이 시작한 상태에서 실행한다(디스크에 보이지 않아 `pre` 가 못 본다 — RF).
 
