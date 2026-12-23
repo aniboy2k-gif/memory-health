@@ -639,6 +639,46 @@ def utc(y, m, d, h=0):
     return calendar.timegm((y, m, d, h, 0, 0))
 
 
+class TestHeldByDesk(Base):
+    """CSR #2841: the session-start line leaves out what the alert desk holds, while its list is under 3 h old"""
+
+    def held(self, ids, age_s=60, raw=None):
+        self.write(os.path.join(self.home, ".claude", "alert-desk", "handled.json"), raw or json.dumps(
+            {"at": self.now - age_s, "native": {"memory-health": ids}, "rows": []}))
+
+    def test_listed_items_are_left_out_and_come_back(self):
+        self.logline("HOLD one", "HOLD two")
+        self.assertIn("pending 2", self.ok("peek").stdout)
+        mine = self.export_ids()
+        self.held(mine[:1])
+        out = self.ok("peek").stdout
+        self.assertIn("pending 1", out)
+        self.assertNotIn("HOLD one", out)
+        self.assertIn("HOLD two", out)
+        self.held(mine)
+        self.assertEqual("", self.ok("peek").stdout)
+        self.assertEqual(2, len(self.ok("pending").stdout.splitlines()))  # the full list stays full
+        for age in (3 * 3600, -60):
+            self.held(mine, age)
+            self.assertIn("pending 2", self.ok("peek").stdout)
+        for raw in ("{", "[]", '{"at": 1}'):
+            self.held(mine, raw=raw)
+            self.assertIn("pending 2", self.ok("peek").stdout)
+
+    def export_ids(self):
+        code = ("import sys;sys.path.insert(0,%r);import routine_items as ri,routine_sources as rs;"
+                "c=ri.load_config()['channels'][0];print('\\n'.join(ri.item_id('C',k,key) for k,_s,key,_t,_x in rs.channel_events(c,[])[1]))" % SCRIPTS)
+        return subprocess.run([PY, "-c", code], env=self.env(), stdout=subprocess.PIPE, universal_newlines=True).stdout.split()
+
+    def test_an_item_the_routine_took_over(self):
+        self.logline("HOLD one")
+        self.write(os.path.join(self.local, "items.jsonl"), json.dumps({"type": "item", "id": self.export_ids()[0], "part": "C", "kind": "hold",
+                   "sev": "high", "summary": "x", "channel": "chan1", "ts": "2026-10-30T00:00:00Z"}) + "\n")
+        self.assertIn("open 1", self.ok("peek").stdout)
+        self.held(self.export_ids())
+        self.assertNotIn("open 1", self.ok("peek").stdout)
+
+
 class TestSchedule(Base):
     SCHED = {"CLAUDE_MD_AUDIT_SCHEDULE": "first-thu", "TZ": "UTC"}
 

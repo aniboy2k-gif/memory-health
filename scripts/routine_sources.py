@@ -214,7 +214,7 @@ def plugin_events(rows):
 
 
 # ── pending (read-only, used by peek / pending / start) ─────────────────────
-def pending(rows, cfg):
+def pending(rows, cfg, skip=frozenset()):
     res = []
     for ch in (cfg or {}).get("channels") or []:
         if ch.get("type") != "log_lines":
@@ -226,12 +226,12 @@ def pending(rows, cfg):
             continue
         if "error" in rd:
             res.append(("high", "%s: log %s" % (ch["id"], rd["error"])))
-        for kind, sev, _k, text, _x in evs:
-            if kind != "obs":
+        for kind, sev, key, text, _x in evs:
+            if kind != "obs" and ri.item_id("C", kind, key) not in skip:
                 res.append((sev, "%s: %s" % (ch["id"], text)))
     try:
         _v, pe = plugin_events(rows)
-        res.extend((sev, text) for _kd, sev, _k, text, _x in pe)
+        res.extend((sev, text) for kind, sev, key, text, _x in pe if ri.item_id("C", kind, key) not in skip)
     except (OSError, ValueError):
         res.append(("high", "plugins: installed_plugins/known_marketplaces unreadable"))
     return res

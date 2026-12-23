@@ -585,10 +585,20 @@ def cmd_status(check_refs, run, as_json):
 
 
 # ── peek / pending ───────────────────────────────────────────────────────────
-def pending_events(rows, cfg):
-    """[(sev, text)] for channel events beyond the cursors (read-only)."""
+def pending_events(rows, cfg, skip=frozenset()):
+    """[(sev, text)] for channel events beyond the cursors (read-only), without the item ids in skip."""
     import routine_sources as rs
-    return rs.pending(rows, cfg)
+    return rs.pending(rows, cfg, skip)
+
+
+def held_by_desk():
+    """item ids the alert desk holds and tells the owner itself (CSR #2841); empty when its list is over 3 h old or unreadable."""
+    try:
+        with open(os.path.join(home(), ".claude", "alert-desk", "handled.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        return frozenset(d["native"].get("memory-health") or []) if 0 <= now() - d["at"] < 3 * 3600 else frozenset()
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return frozenset()
 
 
 def cmd_peek():
@@ -608,8 +618,9 @@ def cmd_peek():
         cfg, unknown = None, True
     f = fold(rows)
     t = now()
-    open_ids = [i for i, e in f.items() if item_state(e) in ("open", "overdue")]
-    events = pending_events(rows, cfg)
+    held = held_by_desk()
+    open_ids = [i for i, e in f.items() if item_state(e) in ("open", "overdue") and i not in held]
+    events = pending_events(rows, cfg, held)
     events.sort(key=lambda x: -SEV_RANK.get(x[0], 1))
     due = due_parts(pending=len(events))
     iv = interval_days()
