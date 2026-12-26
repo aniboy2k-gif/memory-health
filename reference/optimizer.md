@@ -17,9 +17,7 @@
 MEMORY_DIR="${CLAUDE_MEMORY_DIR:?'CLAUDE_MEMORY_DIR is not set'}"
 wc -l "${MEMORY_DIR}/MEMORY.md"
 # 문자 수(UTF-16 code unit) — 바이트(wc -c)가 아니다 (CSR #1825)
-MH_T="${MEMORY_DIR}/MEMORY.md" python3 -c 'import os
-t=open(os.environ["MH_T"],encoding="utf-8",errors="replace").read()
-print(sum(2 if ord(c)>0xFFFF else 1 for c in t))'
+python3 "$HOME/.claude/skills/memory-health/scripts/count-chars.py" "${MEMORY_DIR}/MEMORY.md"
 ```
 현재 줄 수와 문자 수를 출력한다.
 
@@ -70,9 +68,7 @@ Scanner 핸들러와 공유 상태(글로벌 변수, 파일 락) 없음.
 ```bash
 LINES=$(wc -l < "${MEMORY_DIR}/MEMORY.md")
 # ★ 판정 축은 문자(UTF-16 code unit)다. 바이트가 아니다 (CSR #1825 행동실측).
-CHARS=$(MH_T="${MEMORY_DIR}/MEMORY.md" python3 -c 'import os
-t=open(os.environ["MH_T"],encoding="utf-8",errors="replace").read()
-print(sum(2 if ord(c)>0xFFFF else 1 for c in t))')
+CHARS=$(python3 "$HOME/.claude/skills/memory-health/scripts/count-chars.py" "${MEMORY_DIR}/MEMORY.md") || exit 1
 
 LINE_FAIL=0
 CHAR_FAIL=0

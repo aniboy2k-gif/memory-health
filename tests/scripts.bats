@@ -283,3 +283,30 @@ setup() {
   # Source A 비활성화 → 실환경 CLAUDE.md 의 @import (예: @RTK.md) 출력 금지 (test 격리)
   ! echo "$output" | grep -qE '@[A-Za-z]'
 }
+
+# ----- count-chars.py (CSR #2878) -----
+
+@test "count-chars.py prints UTF-16 code units, not bytes or code points" {
+  printf 'aé가😀' > "${BATS_TEST_TMPDIR}/f.md"
+  run python3 "${SCRIPTS_DIR}/count-chars.py" "${BATS_TEST_TMPDIR}/f.md"
+  [ "$status" -eq 0 ]
+  [ "$output" = "5" ]
+}
+
+@test "count-chars.py fails with empty stdout when the file is missing" {
+  run bash -c 'python3 "$1" "$2" 2>/dev/null' _ "${SCRIPTS_DIR}/count-chars.py" "${BATS_TEST_TMPDIR}/none.md"
+  [ "$status" -ne 0 ]
+  [ -z "$output" ]
+}
+
+@test "optimizer procedure measures through count-chars.py, never inline python3 -c" {
+  local f
+  for f in optimizer.md optimizer.en.md; do
+    run grep -c 'python3 -c' "${SCRIPTS_DIR}/../reference/$f"
+    [ "$status" -eq 1 ]
+    run grep -c 'scripts/count-chars.py" "${MEMORY_DIR}/MEMORY.md"' "${SCRIPTS_DIR}/../reference/$f"
+    [ "$output" = "2" ]
+    run grep -cE '^CHARS=.*count-chars\.py.* \|\| exit 1$' "${SCRIPTS_DIR}/../reference/$f"
+    [ "$output" = "1" ]
+  done
+}

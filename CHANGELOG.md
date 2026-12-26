@@ -7,6 +7,7 @@
 
 | 일자 | 변경 |
 |------|------|
+| 2026-12-26 | **CSR #2878 — 글자 수 측정을 스크립트 파일로**. Optimizer 1·7단계에 적혀 있던 `python3 -c` 측정 명령을 `scripts/count-chars.py` 호출로 바꿈(`python3 -c` 를 막는 권한 규칙이 있는 환경에서 절차가 막히던 문제). 단위·임계는 그대로. 7단계는 측정이 실패하면 통과로 넘어가지 않고 멈춤. |
 | 2026-12-26 | **CSR #2877 — P-H 팁 기준 점검 추가**. 모범 사례 모음을 기준으로 전역 설정·지시문·스킬·프로젝트에서 고칠 곳을 찾아 보고만 한다(실행 프롬프트 = `reference/tips-review.md`). 새 명령 `tips-plan`·`ingest-tips`·`tips-report`·`tips-reported`, 새 항목 종류 `tip-gap`. 후속 CSR 에서 지적 번호를 모두 찾아야 끝난다. `channels.json` 에 `tips_review` 가 없으면 나타나지 않는다. |
 | 2026-12-04 | **CSR #2713 — 12월 루틴 처분**. v1 명령(deprecated alias)은 2026-12-31 에 제거 예정 — 이 일정은 본문에서 여기로 옮김. P-E 사본 판정: 이름 규칙에 더해 git 연결 작업 트리(`.git` 파일의 gitdir 에 `commondir` 있음)와 `channels.json` 의 `copy_roots` 에 등록한 백업 사본을 미등록 루트로 보고하지 않음(하위 모듈·독립 클론은 계속 보고). `--with-md` 한국어 줄을 Phase A→B→C 로 영어 줄과 맞춤. 시험 도우미가 `CLAUDE_MD_AUDIT_*` 환경변수를 넘기지 않음(주기를 설정한 맥에서 주기 모드 시험 2건이 깨지던 문제). |
 | 2026-11-13 | **CSR #2550 — 적용 절차 보완**. 기준 판 없는 스킬은 `--apply --worktree` 가 (f) 로 거부(종료 2)되므로 루틴 문구와 처분표에 「차이 검토 뒤 `--force-overwrite`, 미채택이면 `--set-baseline` 으로 검토함 기록」을 더함(#2415 사후 검증에서 시험으로 확인). |
@@ -23,6 +24,7 @@
 
 | Date | Change |
 |------|--------|
+| 2026-12-26 | **CSR #2878 — character count moved to a script file**. Optimizer steps 1 and 7 call `scripts/count-chars.py` instead of an inline `python3 -c` command (the procedure was blocked where a permission rule denies `python3 -c`). Unit and thresholds unchanged. Step 7 now stops when the measurement fails instead of passing. |
 | 2026-12-26 | **CSR #2877 — P-H best-practice review added**. Compares global settings, instructions, skills and projects with a best-practice collection and only reports what to fix (execution prompt = `reference/tips-review.en.md`). New commands `tips-plan`, `ingest-tips`, `tips-report`, `tips-reported`; new item kind `tip-gap`. The part ends only when every finding id is found in the follow-up CSR. It does not appear without `tips_review` in `channels.json`. |
 | 2026-12-04 | **CSR #2713 — December routine dispositions**. The v1 commands (deprecated aliases) are scheduled for removal on 2026-12-31 — the date moved here from the body. P-E copy detection: besides the name rule, git linked worktrees (`.git` file whose gitdir holds `commondir`) and backup copies registered under `copy_roots` in `channels.json` are no longer reported as unregistered roots (submodules and independent clones still are). Test helper no longer passes `CLAUDE_MD_AUDIT_*` through (two interval-mode tests failed on a machine that sets the schedule). |
 | 2026-11-13 | **CSR #2415 — update-part wording corrected**. Removed "skill-advisor frozen until #1806" and "`--listing-audit --apply` forbidden" (skill-advisor PR #16 already changed it; the automatic listing-audit uses the `--scan` exclusions) · apply path is now `--apply --worktree` + PR · `--set-baseline` after a resync adoption · `baseline-unconfirmed` included in the report lines (`audit-record.sh` + one test). |
