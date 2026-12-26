@@ -310,3 +310,9 @@ setup() {
     [ "$output" = "1" ]
   done
 }
+
+# Claude Code refuses to run a block holding ${VAR:?'...'} when its shell is bash 3.2.
+@test "documented commands have no quotes inside \${VAR:?...}" {
+  run grep -rnE ":\?['\"]" "${SCRIPTS_DIR}/../SKILL.md" "${SCRIPTS_DIR}/../SKILL.en.md" "${SCRIPTS_DIR}/../reference"
+  [ "$status" -eq 1 ]
+}

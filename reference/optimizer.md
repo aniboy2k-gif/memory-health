@@ -14,7 +14,7 @@
 
 **1단계 — 진단**
 ```bash
-MEMORY_DIR="${CLAUDE_MEMORY_DIR:?'CLAUDE_MEMORY_DIR is not set'}"
+MEMORY_DIR="${CLAUDE_MEMORY_DIR:?CLAUDE_MEMORY_DIR is not set}"
 wc -l "${MEMORY_DIR}/MEMORY.md"
 # 문자 수(UTF-16 code unit) — 바이트(wc -c)가 아니다 (CSR #1825)
 python3 "$HOME/.claude/skills/memory-health/scripts/count-chars.py" "${MEMORY_DIR}/MEMORY.md"

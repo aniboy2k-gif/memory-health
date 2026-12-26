@@ -126,7 +126,7 @@ If unset, the helper scripts (`memory-backup.sh`, `memory-health-log.sh`) no lon
 
 Before using this skill for the first time, run the following to create the required files:
 ```bash
-MEMORY_DIR="${CLAUDE_MEMORY_DIR:?'CLAUDE_MEMORY_DIR is not set'}"
+MEMORY_DIR="${CLAUDE_MEMORY_DIR:?CLAUDE_MEMORY_DIR is not set}"
 touch "$MEMORY_DIR/violation-archive.md" && echo "✅ violation-archive.md"
 touch "$MEMORY_DIR/skill-audit.log"      && echo "✅ skill-audit.log"
 ```

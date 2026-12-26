@@ -128,7 +128,7 @@ Optimizer (MEMORY.md 줄 수 최적화), Scanner (memory/*.md 파일 크기 분�
 
 스킬 최초 사용 전 아래를 실행하여 필요한 파일을 사전 생성한다:
 ```bash
-MEMORY_DIR="${CLAUDE_MEMORY_DIR:?'CLAUDE_MEMORY_DIR is not set'}"
+MEMORY_DIR="${CLAUDE_MEMORY_DIR:?CLAUDE_MEMORY_DIR is not set}"
 touch "$MEMORY_DIR/violation-archive.md" && echo "✅ violation-archive.md"
 touch "$MEMORY_DIR/skill-audit.log"      && echo "✅ skill-audit.log"
 ```

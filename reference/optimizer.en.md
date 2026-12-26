@@ -16,7 +16,7 @@
 
 **Step 1 — Diagnose**
 ```bash
-MEMORY_DIR="${CLAUDE_MEMORY_DIR:?'CLAUDE_MEMORY_DIR is not set'}"
+MEMORY_DIR="${CLAUDE_MEMORY_DIR:?CLAUDE_MEMORY_DIR is not set}"
 wc -l "${MEMORY_DIR}/MEMORY.md"
 # character count (UTF-16 code units) — not bytes (wc -c) (CSR #1825)
 python3 "$HOME/.claude/skills/memory-health/scripts/count-chars.py" "${MEMORY_DIR}/MEMORY.md"
