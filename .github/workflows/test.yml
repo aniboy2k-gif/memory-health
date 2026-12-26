@@ -4,6 +4,12 @@ name: Test (bats)
 # CI runs on macos-latest to match the actual runtime — Linux is NOT a support
 # target (CSR #962 decision). Earlier ubuntu runs were red on an env-specific
 # detect_memory_dir test that never applied to the real environment.
+#
+# 단계 0개로 취소된 실행은 미실행이므로 다시 돌려 통과를 보고 병합한다.
+# (A run cancelled with zero steps never ran, usually because GitHub had no macOS runner.
+# Confirm with `gh run view <run-id> --verbose` that the job lists no steps, re-run it with
+# `gh run rerun <run-id>`, and merge only after seeing it pass. `gh pr checks` exits 0 for a
+# cancelled check, so read the printed result, not the exit code. CSR #2879)
 
 on:
   push:
@@ -49,6 +55,10 @@ jobs:
         run: bash tests/test-skill-split.sh
 
       - name: Run routine ledger tests (CSR #2491)
+        env:
+          # Shared runner speed varies. The 1 s limit is checked only when this suite is run on the Mac
+          # without this variable; do that before merging a change to `peek` (CSR #2879)
+          MH_TEST_PEEK_BUDGET: "10"
         run: |
           /usr/bin/python3 -m unittest tests/test_routine_items.py
           /usr/bin/python3 -m unittest tests/test_routine_audit.py

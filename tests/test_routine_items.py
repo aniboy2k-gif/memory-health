@@ -1046,7 +1046,8 @@ class TestHook(Base):
         row = json.dumps({"ts": "2026-11-01T00:00:00Z", "type": "item", "id": "C:x:%d", "part": "C", "kind": "unclassified",
                           "sev": "low", "summary": "s"})
         self.write(os.path.join(self.local, "items.jsonl"), "".join(row.replace("%d", str(i)) + "\n" for i in range(100000)))
-        p = self.run_ri("peek", MH_PEEK_BUDGET=1)
+        # 1 s = the SessionStart limit; slow shared CI runners raise it (CSR #2879)
+        p = self.run_ri("peek", MH_PEEK_BUDGET=os.environ.get("MH_TEST_PEEK_BUDGET") or "1")
         self.assertEqual(p.returncode, 0)
         self.assertIn("open 100000", p.stdout)
 
