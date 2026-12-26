@@ -96,6 +96,7 @@ Execution flow:
 | `reference/scanner.en.md` | Scanner steps 1-6, completion criteria | `scan`/`--scan` |
 | `reference/rules-checker.en.md` | Rules Checker + project CLAUDE.md size monitoring | `rules`/`--rules` (`--strict`) · the default run when `MEMORY_HEALTH_DEFAULT_RULES=true` |
 | `reference/with-md-catalog.en.md` | `--with-md` Phases A-C · Catalog | `--with-md` · `catalog` |
+| `reference/tips-review.en.md` | execution prompt of the P-H best-practice review | `routine` when P-H is due |
 
 ### --fix --json mode
 
@@ -293,7 +294,7 @@ evidence it opened each file; neither full reading nor review quality is proven.
 So that a run never ends at "audit done, finished": everything the routine finds becomes a **ledger item**, and a run ends only when
 every item has a **disposition**. Tool = `scripts/routine_items.py` (stdlib, `/usr/bin/python3` 3.9). Local state folder `$MH_LOCAL_DIR`
 (default: `memory-health-local/` in the Claude config folder, a real folder, not a symlink) — ledger `items.jsonl` (append-only single record) ·
-this machine's channel list `channels.json` (never committed to a public repo) · part records `parts.jsonl`·`part-<C~F>-last` · audit scope progress `audit-coverage.json`.
+this machine's channel list `channels.json` (never committed to a public repo) · part records `parts.jsonl`·`part-<C~H>-last` · audit scope progress `audit-coverage.json`.
 
 **Who and when**: ① detect = the existing SessionStart hook `memory-rules-drift-check.sh` calls `routine_items.py peek` first, every session
 (local reads only, 1 s budget, at most 600 chars — open item count, due parts, new channel events). A non-zero peek exit prints one line
@@ -304,7 +305,7 @@ before other work (not in `claude -p` — its hooks see `CLAUDE_CODE_ENTRYPOINT=
 ```bash
 RI="python3 $HOME/.claude/skills/memory-health/scripts/routine_items.py"   # adjust to the install location
 $RI start [--force]          # take the routine lease + run row (due_parts); refused while another session used it in the last 30 min
-# only the due parts (--force = all seven):
+# only the due parts (--force = all eight):
 #  P-A fixed-scope audit  — the 4 steps above → $RI ingest-audit --run-dir "$RUN_DIR" --part A
 #  P-B skill updates      — bash "$AR" update-check > "$T/upd.txt"; $RI ingest-update --file "$T/upd.txt"; S=$(cd "$HOME/.claude/skills" 2>/dev/null && pwd -P); OP=; [ -n "$S" ] && OP=$(dirname "$S"); if [ -z "$OP" ] || [ "$(git -C "$OP" rev-parse --show-toplevel 2>/dev/null)" != "$OP" ]; then $RI part-fail --part B --reason "vendor-patch: operational tree unresolved"; elif SETS=$(git -C "$OP" ls-tree --name-only HEAD vendor-patches/ 2>/dev/null | grep -cE '^vendor-patches/csr[0-9]+-upstream-files\.txt$'); [ "$SETS" -gt 0 ]; then bash "$OP/vendor-patches/resync-skill.sh" --verify-all || $RI part-fail --part B --reason "vendor-patch verify-all failed rc=$?"; else echo "vendor-patch: no committed sets — verify-all not applicable"; fi
 #                           (rerunning P-B means rerunning this whole line — the vendor-patch check at its end writes the last P-B row of the run)
@@ -314,6 +315,8 @@ $RI start [--force]          # take the routine lease + run row (due_parts); ref
 #                           (an AUDIT_INCOMPLETE shard: plan-shards --split N halves it, retried once)
 #  P-F unused extensions  — $RI scan-unused          (reads only the skillUsage/pluginUsage keys of ~/.claude.json — it also holds credentials)
 #  P-G embedded npm deps  — $RI scan-deps          (dep_roots/npx_specs from channels.json — both live only in the local channels.json; skills/plugins themselves belong to P-B/P-C)
+#  P-H best-practice review — Read `reference/tips-review.en.md` in full and follow it: $RI tips-plan → review (read-only) → $RI ingest-tips --file <review file> → $RI tips-report → CSR table → $RI tips-reported
+#                         (due only when channels.json has tips_review)
 #  a part that could not run at all: $RI part-fail --part X --reason "<why>"
 $RI status --check-refs --run <RUN_ID>   # repeat until disposition is complete
 ```
@@ -335,13 +338,14 @@ $RI status --check-refs --run <RUN_ID>   # repeat until disposition is complete
 |---|---|---|
 | `fixed` | `--ref` = commit sha · PR URL · `CSR #N c#M` (checked against that post's comments) | an audit finding whose file still holds the quote (exception: the ref is a commit sha, that commit deleted the line the audit recorded, and the quote remains only on other lines — e.g. the fixing commit's own marker line — accepted) · `part_failed` only with the `ts` of a PASS row of that part after the item's last FAILED row (any run; a PASS before the failure is refused) |
 | `task` | `--ref "CSR #N"` — that post's body or a comment must contain the item id verbatim | board unreachable |
-| `dismissed` | `--reason` ≥ 20 chars | allowed kinds only: audit finding (not high), update-available, unused-extension, plugin-version-changed, unclassified, dep-outdated, dep-vulnerable (not sev=high). An audit-finding dismissal is bound to the file's sha256 and reopens when the file changes |
+| `dismissed` | `--reason` ≥ 20 chars | allowed kinds only: audit finding (not high), update-available, unused-extension, plugin-version-changed, unclassified, dep-outdated, dep-vulnerable (not sev=high), tip-gap (high too — the user's words are the reason). An audit-finding dismissal is bound to the file's sha256 and reopens when the file changes |
 | `deferred` | all of `--goal --deadline (YYYY-MM-DD, within 90 days) --method --revert` | once per item · not for sev=high |
 | `verified` | `--reason` with evidence (command + output line) ≥ 20 chars | `unknown` and `unobserved_plugin` cannot be closed by a session — the next scan must re-read the source; then the tool writes `fixed recheck:<run>` |
 
 | item kind | what the session does |
 |---|---|
 | audit finding high | `fixed` or `task` in the same session |
+| best-practice finding (`tip-gap`) | the user decides what to fix — `reference/tips-review.en.md` steps 8-9 |
 | audit finding medium/low | `fixed` in this batch, `dismissed` with a reason, or `deferred` (all four: goal, deadline, method, revert condition). `task` only when a four-element `deferred` is impossible (already deferred once · no deadline within 90 days or no revert condition can be set) and only after the finding is written into the table of this month's follow-up CSR. A finding that overlaps another open CSR's table follows the next row. The tool (`check_task_ref`) already checks that the id appears in that CSR's body or a comment; "only when a four-element `deferred` is impossible" is a session rule the tool does not check |
 | a re-found finding that is already in an open CSR's table | do not process it here: first add one comment to that CSR listing the re-found ids, then `task --ref "CSR #N"` to that CSR. Not `dismissed` — a dismissal joins the "do not re-report" list and would not come back after that CSR closes; a `task` folds back to `orphaned_task` under `--check-refs` once that CSR closes |
 | fix in claude-forge / memory-health / skill-advisor | one worktree and one PR per repo; merge approval asked once at the end of the run |
@@ -372,7 +376,7 @@ $RI status --check-refs --run <RUN_ID>   # repeat until disposition is complete
 - **Completion**: done **only when** `status --check-refs --run <latest run_id>` exits **0** — 1 open items · 2 ledger unknown / overdue deferral / refs unchecked / a due part without PASS · 4 blocked, handed to a follow-up (not complete). The report ends with that STATUS line.
 - **Later versions**: no per-version observation items — the channel checks are permanent (peek every session + monthly ingest).
 - **Public-repo boundary**: before a push/PR to memory-health or skill-advisor run `$RI boundary-check --repo <repo> [--body <PR body file>]` — gitleaks + the deny list (`boundary-deny.txt`, regenerated by every `scan-channels`) + whole-word project root names. Blocks when the list is absent or empty, gitleaks errors, or no base commit can be found.
-- `channels.json` keys: `channels[]` (`id`, `type`=`log_lines`|`stamp_age`, `path`, `events[{re,kind,sev,observe,plugin}]`, `ignore[]`, `stale_path`, `max_age_h`) · `required_ids[]` · `project_roots[]` · `discover_dirs[]` · `copy_roots[]` (backup copies not to report as unregistered roots — git linked worktrees are skipped automatically) · `board_post_url` (`{n}` = post number) · `gitleaks_cmd` (optional).
+- `channels.json` keys: `channels[]` (`id`, `type`=`log_lines`|`stamp_age`, `path`, `events[{re,kind,sev,observe,plugin}]`, `ignore[]`, `stale_path`, `max_age_h`) · `required_ids[]` · `project_roots[]` · `tips_review{repo, baseline_sha, baseline_date, extra_roots[], failure_sources[], decided[]}` (for P-H) · `discover_dirs[]` · `copy_roots[]` (backup copies not to report as unregistered roots — git linked worktrees are skipped automatically) · `board_post_url` (`{n}` = post number) · `gitleaks_cmd` (optional).
 
 ### What is covered (Covers — Round-8 wording)
 

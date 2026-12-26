@@ -19,7 +19,8 @@ def validate_disp(e, disp, a, rows):
         raise Refuse("unknown disposition %s" % disp)
     if kind in COVERAGE_KINDS and disp in ("fixed", "verified", "dismissed"):
         raise Refuse("%s closes only by a scanner recheck (task allowed)" % kind)
-    if sev == "high" and disp not in ("fixed", "task"):
+    # tip-gap is advice: the owner may decline it at any severity, and a declined one must not stay on the board as work
+    if sev == "high" and disp not in ("fixed", "task") and not (kind == "tip-gap" and disp == "dismissed"):
         raise Refuse("sev=high accepts only fixed or task")
     if kind == "part_failed" and disp not in ("fixed", "task"):
         raise Refuse("part_failed accepts only fixed or task")
@@ -27,8 +28,8 @@ def validate_disp(e, disp, a, rows):
         raise Refuse("dismissed is not allowed for kind=%s" % kind)
     # a denylist, not an allowlist: observation kinds are open-ended (channel kinds come from channels.json),
     # so a hand list would refuse `verified` for unlisted observation kinds; coverage and part_failed refuse above
-    if kind == "finding" and disp == "verified":
-        raise Refuse("verified is not allowed for kind=finding (use fixed, dismissed, deferred or task)")
+    if kind in ("finding", "tip-gap") and disp == "verified":
+        raise Refuse("verified is not allowed for kind=%s (" % kind + "use fixed, dismissed, deferred or task)")
     extra = {}
     if disp == "fixed":
         if kind == "part_failed":
@@ -36,7 +37,7 @@ def validate_disp(e, disp, a, rows):
             if not ok:
                 raise Refuse("part_failed fixed needs ref = ts of a PASS row of the same part after its last FAILED row")
         else:
-            extra.update(check_fixed_ref(m, ref))
+            extra.update(check_fixed_ref(m, ref, reason))
     elif disp == "task":
         check_task_ref(m, ref)
     elif disp == "dismissed":
@@ -102,7 +103,7 @@ def check_deferral(e, a):
     return dfr
 
 
-def check_fixed_ref(m, ref):
+def check_fixed_ref(m, ref, reason=""):
     mm = re.match(r"^CSR #(\d+) c#(\d+)$", ref)
     if mm:
         try:
@@ -123,6 +124,14 @@ def check_fixed_ref(m, ref):
                 raise Refuse("commit %s not found in the repo of %s" % (ref, path))
     else:
         raise Refuse("fixed ref must be a commit sha, a PR URL or `CSR #N c#M`")
+    if m.get("kind") == "tip-gap" and m.get("quote") and len(reason) < 20:
+        try:
+            with open(m.get("path") or "", encoding="utf-8", errors="replace") as f:
+                still = normq(m["quote"]) in normq(f.read())
+        except OSError:
+            still = False
+        if still:
+            raise Refuse("%s still contains the quoted text: fix it, or say in --reason (20+ chars) why the text stays" % m.get("path"))
     if m.get("kind") == "finding":
         try:
             with open(m.get("path") or "", encoding="utf-8", errors="replace") as f:

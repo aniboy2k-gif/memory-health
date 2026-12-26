@@ -98,6 +98,7 @@ Optimizer (MEMORY.md 줄 수 최적화), Scanner (memory/*.md 파일 크기 분�
 | `reference/scanner.md` | Scanner 1~6단계·완료 기준 | `scan`/`--scan` |
 | `reference/rules-checker.md` | Rules Checker + 프로젝트 CLAUDE.md 크기 모니터링 | `rules`/`--rules`(`--strict`) · `MEMORY_HEALTH_DEFAULT_RULES=true` 인 기본 실행 |
 | `reference/with-md-catalog.md` | `--with-md` Phase A~C · Catalog | `--with-md` · `catalog` |
+| `reference/tips-review.md` | P-H 팁 기준 점검 실행 프롬프트 | `routine` 에서 P-H 가 기한일 때 |
 
 ### --fix --json 모드
 
@@ -293,7 +294,7 @@ bash "$AR" update-check     # timeout -k 10 300 python3 ~/.claude/skills/skill-a
 「감사 돌렸음, 끝」으로 끝나지 않게 — 루틴이 찾은 것은 전부 **원장의 항목**이 되고, 항목마다 **처분**이 붙어야 실행이 끝난다.
 도구 = `scripts/routine_items.py`(stdlib, `/usr/bin/python3` 3.9). 로컬 상태 폴더 `$MH_LOCAL_DIR`(기본: Claude 설정 폴더 안
 `memory-health-local/`, 심링크가 아닌 진짜 폴더) — 원장 `items.jsonl`(추가만 하는 단일 기록) · 이 맥의 채널 목록 `channels.json`
-(공개 저장소에 올리지 않는다) · 부분 기록 `parts.jsonl`·`part-<C~F>-last` · 감사 범위 진척 `audit-coverage.json`.
+(공개 저장소에 올리지 않는다) · 부분 기록 `parts.jsonl`·`part-<C~H>-last` · 감사 범위 진척 `audit-coverage.json`.
 
 **누가·언제**: ① 감지 = 기존 SessionStart 훅 `memory-rules-drift-check.sh` 가 매 세션 맨 먼저 `routine_items.py peek` 을 부른다
 (로컬 읽기만, 1초 상한, 출력 600자 이하 — 열린 항목 수·기한 지난 부분·채널 새 사건). peek 이 0 이 아닌 코드로 끝나면 `routine peek FAILED rc=<n>`
@@ -304,7 +305,7 @@ bash "$AR" update-check     # timeout -k 10 300 python3 ~/.claude/skills/skill-a
 ```bash
 RI="python3 $HOME/.claude/skills/memory-health/scripts/routine_items.py"   # 설치 위치에 맞게
 $RI start [--force]          # 실행권(lease) 획득 + run 행(due_parts). 다른 세션이 30분 안에 쓰고 있으면 거부
-# 기한인 부분만(--force 는 일곱 부분 전부):
+# 기한인 부분만(--force 는 여덟 부분 전부):
 #  P-A 고정 범위 감사 — 위 4단계 → $RI ingest-audit --run-dir "$RUN_DIR" --part A
 #  P-B 스킬 업데이트   — bash "$AR" update-check > "$T/upd.txt"; $RI ingest-update --file "$T/upd.txt"; S=$(cd "$HOME/.claude/skills" 2>/dev/null && pwd -P); OP=; [ -n "$S" ] && OP=$(dirname "$S"); if [ -z "$OP" ] || [ "$(git -C "$OP" rev-parse --show-toplevel 2>/dev/null)" != "$OP" ]; then $RI part-fail --part B --reason "vendor-patch: operational tree unresolved"; elif SETS=$(git -C "$OP" ls-tree --name-only HEAD vendor-patches/ 2>/dev/null | grep -cE '^vendor-patches/csr[0-9]+-upstream-files\.txt$'); [ "$SETS" -gt 0 ]; then bash "$OP/vendor-patches/resync-skill.sh" --verify-all || $RI part-fail --part B --reason "vendor-patch verify-all failed rc=$?"; else echo "vendor-patch: no committed sets — verify-all not applicable"; fi
 #                         (P-B 를 다시 돌린다 = 이 줄 전체를 다시 돌린다 — 끝의 vendor-patch 검사가 그 실행의 마지막 P-B 행을 쓴다)
@@ -314,6 +315,8 @@ $RI start [--force]          # 실행권(lease) 획득 + run 행(due_parts). 다
 #                         (AUDIT_INCOMPLETE 조각은 plan-shards --split N 으로 반으로 나눠 한 번 다시)
 #  P-F 안 쓰는 확장    — $RI scan-unused          (~/.claude.json 의 skillUsage·pluginUsage 두 키만 읽는다 — 그 파일엔 자격증명도 있다)
 #  P-G 내장 npm 부품    — $RI scan-deps          (channels.json 의 dep_roots·npx_specs — 이 두 값은 로컬 channels.json 에만 둔다. 스킬·플러그인 자체는 P-B·P-C 소관)
+#  P-H 팁 기준 점검     — `reference/tips-review.md` 를 통째로 Read 하고 그대로 한다: $RI tips-plan → 점검(읽기만) → $RI ingest-tips --file <기록 파일> → $RI tips-report → CSR 표 → $RI tips-reported
+#                         (channels.json 에 tips_review 가 있을 때만 기한이 된다)
 #  한 부분을 아예 못 돌렸으면: $RI part-fail --part X --reason "<사유>"
 $RI status --check-refs --run <RUN_ID>   # 처분이 끝날 때까지 반복
 ```
@@ -334,13 +337,14 @@ $RI status --check-refs --run <RUN_ID>   # 처분이 끝날 때까지 반복
 |---|---|---|
 | `fixed` | `--ref` = 커밋 sha · PR URL · `CSR #N c#M`(그 글의 댓글로 확인) | 감사 지적은 그 파일에 인용문이 남아 있으면 거부(예외: `--ref` 가 커밋 sha 이고, 그 커밋이 감사가 기록한 그 줄을 지웠으며 인용문이 다른 줄에만 남은 경우 — 이를테면 고친 커밋이 자기 표지 줄에 같은 문자열을 넣은 경우 — 수락) · `part_failed` 는 그 항목의 마지막 FAILED 행 뒤에 온 같은 부분 PASS 행의 `ts` 만(어느 run 이든, 실패 전 PASS 는 거부) |
 | `task` | `--ref "CSR #N"` — 그 글 본문/댓글에 항목 id 가 그대로 있어야 함 | 게시판 접속 불가면 거부 |
-| `dismissed` | `--reason` 20자 이상 | 허용 종류만: 감사 지적(high 제외)·update-available·unused-extension·plugin-version-changed·unclassified·dep-outdated·dep-vulnerable(sev=high 제외). 감사 지적의 기각은 그 파일의 sha256 에 묶여, 파일이 바뀌면 다시 열린다 |
+| `dismissed` | `--reason` 20자 이상 | 허용 종류만: 감사 지적(high 제외)·update-available·unused-extension·plugin-version-changed·unclassified·dep-outdated·dep-vulnerable(sev=high 제외)·tip-gap(high 도 됨 — 사용자의 말이 이유). 감사 지적의 기각은 그 파일의 sha256 에 묶여, 파일이 바뀌면 다시 열린다 |
 | `deferred` | `--goal --deadline(YYYY-MM-DD, 90일 안) --method --revert` 넷 다 | 항목당 한 번만 · sev=high 불가 |
 | `verified` | `--reason` 에 근거(명령과 출력 줄) 20자 이상 | `unknown`·`unobserved_plugin` 은 세션이 닫지 못한다 — 다음 스캔이 원천을 다시 읽어야 도구가 `fixed recheck:<run>` 을 쓴다 |
 
 | 항목 종류 | 세션이 할 일 |
 |---|---|
 | 감사 지적 high | 같은 세션에 `fixed` 또는 `task` |
+| 팁 기준 지적(`tip-gap`) | 고칠지는 사용자가 정한다 — `reference/tips-review.md` 8·9번 |
 | 감사 지적 medium/low | 이번 묶음에서 `fixed`, 사유 있는 `dismissed`, 또는 `deferred`(목표·기한·방법·되돌릴 조건 넷 다). `task` 는 넷을 갖춘 `deferred` 가 불가능할 때만 쓴다(이미 한 번 미뤘음 · 90일 안의 기한이나 되돌릴 조건을 세울 수 없음). 그리고 그 지적을 이번 달 후속 CSR 의 표에 적은 뒤에만 쓴다. 다른 열린 CSR 의 표와 겹치는 지적은 다음 행을 따른다. 도구(`check_task_ref`)는 id 가 그 CSR 글(본문이나 댓글)에 있는지를 이미 검사한다. 「넷을 갖춘 `deferred` 가 불가능할 때만」은 도구가 검사하지 않는 세션 규칙이다 |
 | 다시 찾은 지적이 이미 열린 CSR 의 표에 있음 | 그 지적은 여기서 처리하지 않는다. 먼저 그 CSR 에 다시 찾은 id 들을 나열한 댓글 1개를 달고, 그 CSR 로 `task --ref "CSR #N"`. `dismissed` 는 쓰지 않는다 — 기각은 「다시 보고 안 함」 목록에 들어가 그 CSR 이 닫힌 뒤에도 돌아오지 않는다. `task` 는 그 CSR 이 닫히면 `--check-refs` 가 `orphaned_task` 로 다시 연다 |
 | claude-forge·memory-health·skill-advisor 수정 | 저장소마다 작업 트리 1개·PR 1개, 병합 승인은 실행 끝에 한 번 |
@@ -371,7 +375,7 @@ $RI status --check-refs --run <RUN_ID>   # 처분이 끝날 때까지 반복
 - **완료 판정**: `status --check-refs --run <최신 run_id>` 종료 코드가 **0 일 때만** 끝 — 1 열린 항목 · 2 원장 불명/기한 지난 미룸/참조 미확인/기한 부분 PASS 없음 · 4 막힘을 후속 작업에 넘김(완료 아님). 보고는 그 STATUS 줄로 끝낸다.
 - **다음 판 관찰**: 판별 관찰 항목을 따로 만들지 않는다 — 채널 점검이 상시(매 세션 peek + 매달 받아들이기)다.
 - **공개 저장소 경계**: memory-health·skill-advisor 에 push/PR 하기 전 `$RI boundary-check --repo <저장소> [--body <PR 본문 파일>]` — gitleaks + 차단 목록(`scan-channels` 가 매번 다시 만드는 `boundary-deny.txt`) + 프로젝트 루트 이름 단어 검사. 목록이 없거나 비었거나, gitleaks 오류, 기준 커밋을 못 정하면 막는다.
-- `channels.json` 키: `channels[]`(`id`·`type`=`log_lines`|`stamp_age`·`path`·`events[{re,kind,sev,observe,plugin}]`·`ignore[]`·`stale_path`·`max_age_h`) · `required_ids[]` · `project_roots[]` · `discover_dirs[]` · `copy_roots[]`(미등록 루트로 보고하지 않을 백업 사본 — git 연결 작업 트리는 자동 제외) · `board_post_url`(`{n}` 자리에 글 번호) · `gitleaks_cmd`(선택).
+- `channels.json` 키: `channels[]`(`id`·`type`=`log_lines`|`stamp_age`·`path`·`events[{re,kind,sev,observe,plugin}]`·`ignore[]`·`stale_path`·`max_age_h`) · `required_ids[]` · `project_roots[]` · `tips_review{repo, baseline_sha, baseline_date, extra_roots[], failure_sources[], decided[]}` (P-H 용) · `discover_dirs[]` · `copy_roots[]`(미등록 루트로 보고하지 않을 백업 사본 — git 연결 작업 트리는 자동 제외) · `board_post_url`(`{n}` 자리에 글 번호) · `gitleaks_cmd`(선택).
 
 ### 보장 범위 (Covers — Round-8 원문)
 

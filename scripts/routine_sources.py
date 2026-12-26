@@ -291,7 +291,7 @@ def deny_file(cfg):
             if ch.get(k):
                 ent.add(ch[k])
                 ent.add(os.path.expanduser(ch[k]))
-    for r in cfg.get("project_roots") or []:
+    for r in (cfg.get("project_roots") or []) + ((cfg.get("tips_review") or {}).get("extra_roots") or []):
         ent.add(r)
         ent.add("/%s/" % os.path.basename(r.rstrip("/")))
     # generic machine prefixes, spelled in pieces so this public file never contains them
@@ -767,6 +767,20 @@ def dispatch(cmd, rest):
     if cmd == "cover":
         a = o(rest, {"run-dir": True, "shard": True})[0]
         return ra.cmd_cover(a.get("run-dir", ""), a.get("shard", "0"))
+    if cmd == "tips-plan":
+        import routine_tips as rt
+        o(rest, {})
+        return rt.cmd_tips_plan()
+    if cmd == "tips-reported":
+        import routine_tips as rt
+        return rt.cmd_tips_reported(o(rest, {"ref": True})[0].get("ref") or "")
+    if cmd == "tips-report":
+        import routine_tips as rt
+        o(rest, {})
+        return rt.cmd_tips_report()
+    if cmd == "ingest-tips":
+        import routine_tips as rt
+        return rt.cmd_ingest_tips(o(rest, {"file": True})[0].get("file") or "")
     if cmd == "boundary-check":
         a = o(rest, {"repo": True, "body": True})[0]
         return ra.cmd_boundary_check(os.path.abspath(a.get("repo", ".")), a.get("body"))
