@@ -19,9 +19,7 @@
 MEMORY_DIR="${CLAUDE_MEMORY_DIR:?'CLAUDE_MEMORY_DIR is not set'}"
 wc -l "${MEMORY_DIR}/MEMORY.md"
 # character count (UTF-16 code units) — not bytes (wc -c) (CSR #1825)
-MH_T="${MEMORY_DIR}/MEMORY.md" python3 -c 'import os
-t=open(os.environ["MH_T"],encoding="utf-8",errors="replace").read()
-print(sum(2 if ord(c)>0xFFFF else 1 for c in t))'
+python3 "$HOME/.claude/skills/memory-health/scripts/count-chars.py" "${MEMORY_DIR}/MEMORY.md"
 ```
 Prints the current line count and character count.
 
@@ -72,9 +70,7 @@ No shared state (global variables, file locks) with the Scanner handler.
 ```bash
 LINES=$(wc -l < "${MEMORY_DIR}/MEMORY.md")
 # ★ The axis is characters (UTF-16 code units), not bytes (CSR #1825 behavioral probe).
-CHARS=$(MH_T="${MEMORY_DIR}/MEMORY.md" python3 -c 'import os
-t=open(os.environ["MH_T"],encoding="utf-8",errors="replace").read()
-print(sum(2 if ord(c)>0xFFFF else 1 for c in t))')
+CHARS=$(python3 "$HOME/.claude/skills/memory-health/scripts/count-chars.py" "${MEMORY_DIR}/MEMORY.md") || exit 1
 
 LINE_FAIL=0
 CHAR_FAIL=0
