@@ -18,6 +18,10 @@ Subcommands
   ingest-audit --run-dir D --part A|E   FINDING lines saved by `audit-record.sh post`
   plan-shards [--split N]   P-E: rolling full-scope audit plan
   cover --run-dir D --shard N           P-E: coverage after post + ingest-audit passed
+  tips-plan                 P-H: read-only — repo, last reviewed commit, scope, areas, settled decisions, known items
+  ingest-tips --file F      P-H: checked findings of the best-practice review (needs tips_review in channels.json)
+  tips-report               P-H: read-only — every finding of the latest review, again
+  tips-reported --ref "CSR #N"   P-H passes once that post holds every finding id
   part-fail --part X --reason T         record a part that could not run (part_failed item)
   dispose ID... --disp K [--ref R] [--reason T] [--goal --deadline --method --revert]
   status [--check-refs] [--run RUN_ID] [--json]
@@ -41,9 +45,9 @@ LEASE_STALE_S = 1800
 DEFER_MAX_DAYS = 90
 OBS_WINDOW_DAYS = 45
 PEEK_CAP = 600
-PARTS = "ABCDEFG"
+PARTS = "ABCDEFGH"
 COVERAGE_KINDS = ("unknown", "unobserved_plugin")
-DISMISSABLE = ("finding", "update-available", "unused-extension", "plugin-version-changed", "unclassified", "dep-outdated", "dep-vulnerable")
+DISMISSABLE = ("finding", "update-available", "unused-extension", "plugin-version-changed", "unclassified", "dep-outdated", "dep-vulnerable", "tip-gap")
 SEV_RANK = {"high": 3, "medium": 2, "low": 1}
 SOURCE_MAX = 500
 
@@ -387,12 +391,21 @@ def stamp_epoch(part):
         return None
 
 
+def active_parts():
+    """PARTS, without H on a machine whose channels.json has no tips_review (nothing to review against)."""
+    try:
+        cfg = load_config()
+    except (OSError, ValueError):
+        cfg = None
+    return [p for p in PARTS if p != "H" or (cfg or {}).get("tips_review")]
+
+
 def due_parts(force=False, pending=0):
     if force:
-        return list(PARTS)
+        return active_parts()
     iv, t, out = interval_days(), now(), []
     anchor = schedule_anchor(t)
-    for p in PARTS:
+    for p in active_parts():
         e = stamp_epoch(p)
         stale = e is None or ((t - e) / 86400 >= iv if anchor is None else e < anchor)
         if stale or (p == "C" and pending > 0):
@@ -405,7 +418,7 @@ def part_failed_id(part, run_id):
 
 
 def record_part(part, run_id, ok, reason=""):
-    """part row in parts.jsonl; FAILED also appends an open part_failed item; PASS refreshes C-G stamps."""
+    """part row in parts.jsonl; FAILED also appends an open part_failed item; PASS refreshes C-H stamps."""
     row = {"ts": iso(), "part": part, "run_id": run_id, "result": "PASS" if ok else "FAILED"}
     if reason:
         row["reason"] = reason
@@ -414,7 +427,7 @@ def record_part(part, run_id, ok, reason=""):
         f.flush()
         os.fsync(f.fileno())
     if ok:
-        if part in "CDEFG":
+        if part in "CDEFGH":
             atomic_write(stamp_path(part), "%d\n" % int(now()))
     else:
         it = make_item(part, "part_failed", part + run_id, "high", "part %s FAILED in run %s: %s" % (part, run_id, reason))
@@ -651,7 +664,7 @@ def _peek_overdue(f, open_ids, t, iv):
     """-> (parts overdue > 7d past the interval, open items older than 30d), both in days."""
     anchor = schedule_anchor(t)
     od = []
-    for p in PARTS:
+    for p in active_parts():
         e = stamp_epoch(p)
         if e is None:
             continue
@@ -763,7 +776,7 @@ def cmd_start(force):
 
 def cmd_part_fail(part, reason):
     if part not in PARTS or len(reason) < 10:
-        raise Refuse("part-fail needs --part A-G and --reason (>= 10 chars)")
+        raise Refuse("part-fail needs --part A-H and --reason (>= 10 chars)")
     with Mutate():
         record_part(part, current_run(load_ledger()[0]), False, reason)
     print("PART %s FAILED" % part)

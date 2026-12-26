@@ -36,6 +36,7 @@ check_lang(){ # $1 = SKILL file, $2 = suffix (".md" or ".en.md"), $3 = json-mode
   need_ptr "$f" '^/memory-health catalog '                 "$wmc" "catalog"
   need_ptr "$f" '^/memory-health --with-md '               "$wmc" "--with-md"
   need_ptr "$f" '^/memory-health --with-md '               "$opt" "--with-md Phase A"
+  need_ptr "$f" '^#  P-H '                                 "reference/tips-review$s" "routine P-H"
   # the --fix --json section: the paragraph right under its heading names the optimizer file
   if grep -A3 -F "$jh" "$f" | grep -qF "$opt"; then ok "'$jh' section -> $opt"; else no "'$jh' section lacks $opt"; fi
   # language: ko names only .md (never .en.md); en names only .en.md
@@ -56,7 +57,7 @@ check_lang SKILL.md ".md" "### --fix --json 모드"
 check_lang SKILL.en.md ".en.md" "### --fix --json mode"
 
 echo "-- reference files --"
-for b in optimizer scanner rules-checker with-md-catalog; do
+for b in optimizer scanner rules-checker with-md-catalog tips-review; do
   for s in .md .en.md; do
     p="$ROOT/reference/$b$s"
     if [ -f "$p" ]; then
